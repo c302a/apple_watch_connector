@@ -462,6 +462,49 @@ public final class AppleGsaPhaseA2Test {
     }
 
     @Test
+    public void responseDiagnosticsIncludeOnlySafeMetadata() throws Exception {
+        Map<String, List<String>> headers = Map.of(
+                "Content-Type", List.of("text/html; charset=utf-8\r\nX-Injected: yes"));
+        try (AppleGsaHttpClient.HttpResponse response = new AppleGsaHttpClient.HttpResponse(
+                502,
+                headers,
+                "secret response body".getBytes(StandardCharsets.UTF_8),
+                null)) {
+            String diagnostics = AppleGsaHttpClient.describeResponseForDiagnostics(response);
+            assertTrue(diagnostics.contains("httpStatus=502"));
+            assertTrue(diagnostics.contains("bodyBytes=20"));
+            assertTrue(diagnostics.contains("contentType=\"text/html"));
+            assertFalse(diagnostics.contains("secret response body"));
+            assertFalse(diagnostics.contains("\r"));
+            assertFalse(diagnostics.contains("\n"));
+        }
+    }
+
+    @Test
+    public void decryptedSpdFormatDiagnosticsStayBoundedAndSafe() {
+        assertTrue(AppleGsaResponseHarvester.describeDecryptedSpdFormat(new byte[0])
+                .contains("format=empty"));
+        assertTrue(AppleGsaResponseHarvester.describeDecryptedSpdFormat(
+                "<?xml version=\"1.0\"?><plist><dict><key>secret</key></dict></plist>"
+                        .getBytes(StandardCharsets.UTF_8))
+                .contains("format=xml rootTag=\"plist\""));
+        assertTrue(AppleGsaResponseHarvester.describeDecryptedSpdFormat(
+                "bplist00secret".getBytes(StandardCharsets.UTF_8))
+                .contains("format=binary"));
+        assertTrue(AppleGsaResponseHarvester.describeDecryptedSpdFormat(
+                "{\"secret\":true}".getBytes(StandardCharsets.UTF_8))
+                .contains("format=json"));
+        String unknown = AppleGsaResponseHarvester.describeDecryptedSpdFormat(
+                new byte[]{0x00, 0x01, 0x02});
+        assertTrue(unknown.contains("bytes=3"));
+        assertTrue(unknown.contains("format=unknown firstByte=0x00"));
+        assertFalse(AppleGsaResponseHarvester.describeDecryptedSpdFormat(
+                "<?xml version=\"1.0\"?><plist>top-secret</plist>"
+                        .getBytes(StandardCharsets.UTF_8))
+                .contains("top-secret"));
+    }
+
+    @Test
     public void urlBagParsesV2AndV1FormatsAndBlocksNonAppleUrls() throws Exception {
         // v2 dict format
         byte[] v2 = BoundedXmlPlistParser.encodeXmlPlist(

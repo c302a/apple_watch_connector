@@ -112,12 +112,113 @@ final class AppleGsaResponseHarvester {
     // SPD Extraction & Post-2FA HTTP Response Header Harvesting
     // -------------------------------------------------------------------------
 
+    static String describeDecryptedSpdFormat(byte[] bytes) {
+        if (bytes == null) return "bytes=0 format=null";
+        if (bytes.length == 0) return "bytes=0 format=empty";
+        String prefix = "bytes=" + bytes.length;
+        if (bytes.length >= 8
+                && bytes[0] == 'b' && bytes[1] == 'p' && bytes[2] == 'l'
+                && bytes[3] == 'i' && bytes[4] == 's' && bytes[5] == 't'
+                && bytes[6] == '0' && bytes[7] == '0') {
+            return prefix + " format=binary";
+        }
+        int i = 0;
+        if (bytes.length >= 3
+                && (bytes[0] & 0xff) == 0xef
+                && (bytes[1] & 0xff) == 0xbb
+                && (bytes[2] & 0xff) == 0xbf) {
+            i = 3;
+        }
+        while (i < bytes.length && isXmlWhitespace(bytes[i])) i++;
+        if (i >= bytes.length) return prefix + " format=whitespace";
+        int first = bytes[i] & 0xff;
+        if (first == '{' || first == '[') return prefix + " format=json";
+        if (first == '<') {
+            int scanEnd = Math.min(bytes.length, i + 1024);
+            int k = i;
+            while (k < scanEnd) {
+                if (bytes[k] != '<') {
+                    k++;
+                    continue;
+                }
+                if (k + 1 >= scanEnd) break;
+                int next = bytes[k + 1] & 0xff;
+                if (next == '?') {
+                    int close = findAscii(bytes, k + 2, scanEnd, "?>");
+                    if (close < 0) break;
+                    k = close + 2;
+                    continue;
+                }
+                if (next == '!') {
+                    if (k + 3 < scanEnd && bytes[k + 2] == '-' && bytes[k + 3] == '-') {
+                        int close = findAscii(bytes, k + 4, scanEnd, "-->");
+                        if (close < 0) break;
+                        k = close + 3;
+                        continue;
+                    }
+                    int close = findAscii(bytes, k + 2, scanEnd, ">");
+                    if (close < 0) break;
+                    k = close + 1;
+                    continue;
+                }
+                if (isXmlTagStart(next)) {
+                    StringBuilder name = new StringBuilder();
+                    int j = k + 1;
+                    while (j < scanEnd && name.length() < 32 && isXmlTagChar(bytes[j])) {
+                        name.append((char) (bytes[j] & 0xff));
+                        j++;
+                    }
+                    if (name.length() > 0) {
+                        return prefix + " format=xml rootTag=\"" + name + "\"";
+                    }
+                }
+                k++;
+            }
+            return prefix + " format=xml rootTag=\"unparsed\"";
+        }
+        return prefix + String.format(Locale.ROOT, " format=unknown firstByte=0x%02x", first);
+    }
+
+    private static boolean isXmlWhitespace(byte b) {
+        return b == ' ' || b == '\t' || b == '\r' || b == '\n';
+    }
+
+    private static boolean isXmlTagStart(int b) {
+        return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_';
+    }
+
+    private static boolean isXmlTagChar(byte b) {
+        int c = b & 0xff;
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9') || c == ':' || c == '_' || c == '-' || c == '.';
+    }
+
+    private static int findAscii(byte[] bytes, int from, int to, String needle) {
+        for (int i = from; i + needle.length() <= to; i++) {
+            boolean match = true;
+            for (int j = 0; j < needle.length(); j++) {
+                if ((bytes[i + j] & 0xff) != needle.charAt(j)) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return i;
+        }
+        return -1;
+    }
+
     static void extractVerifiedSpdInto(byte[] spdPlaintext, HarvestedData target) throws IOException {
-        Object parsedSpd = BoundedXmlPlistParser.parseXmlOrBinaryPlistOrBareDict(
-                spdPlaintext,
-                AppleGsaSrpClient.MAX_SPD_BYTES,
-                AppleGsaProtocolSupport.MAX_PLIST_DEPTH,
-                2048);
+        Object parsedSpd;
+        try {
+            parsedSpd = BoundedXmlPlistParser.parseXmlOrBinaryPlistOrBareDict(
+                    spdPlaintext,
+                    AppleGsaSrpClient.MAX_SPD_BYTES,
+                    AppleGsaProtocolSupport.MAX_PLIST_DEPTH,
+                    2048);
+        } catch (IOException invalidSpd) {
+            throw new IOException("Decrypted GSA spd plist invalid ("
+                    + describeDecryptedSpdFormat(spdPlaintext) + ")", invalidSpd);
+        }
         try {
             if (!(parsedSpd instanceof Map<?, ?> spd)) {
                 throw new AppleGsaAuthSession.AuthException(

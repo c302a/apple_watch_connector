@@ -670,6 +670,9 @@ final class AppleGsaHttpClient {
             byte[] body = resp.body();
             try {
                 return parseUrlBag(body);
+            } catch (IOException invalidBag) {
+                throw new IOException("GSA URL bag response invalid ("
+                        + describeResponseForDiagnostics(resp) + ")", invalidBag);
             } finally {
                 Arrays.fill(body, (byte) 0);
             }
@@ -792,6 +795,26 @@ final class AppleGsaHttpClient {
                 Arrays.fill(slice, (byte) 0);
             }
         }
+    }
+
+    static String describeResponseForDiagnostics(HttpResponse response) {
+        if (response == null) return "httpStatus=none bodyBytes=0 contentType=\"none\"";
+        String rawType = response.firstHeader("content-type");
+        String safeType = sanitizeHeaderExcerpt(rawType, 96);
+        return "httpStatus=" + response.statusCode()
+                + " bodyBytes=" + response.bodyLength()
+                + " contentType=\"" + safeType + "\"";
+    }
+
+    private static String sanitizeHeaderExcerpt(String raw, int maxLen) {
+        if (raw == null || raw.isEmpty()) return "none";
+        StringBuilder out = new StringBuilder(Math.min(raw.length(), maxLen));
+        for (int i = 0; i < raw.length() && out.length() < maxLen; i++) {
+            char c = raw.charAt(i);
+            if (c < 0x20 || c > 0x7e) c = ' ';
+            out.append(c);
+        }
+        return out.toString().trim();
     }
 
     static CompanionAnisetteSnapshot fetchCompanionAnisette(

@@ -2308,6 +2308,9 @@ final class AppleGsaAuthSession implements AutoCloseable {
                     AppleGsaProtocolSupport.MAX_PLIST_BYTES,
                     AppleGsaProtocolSupport.MAX_PLIST_DEPTH,
                     AppleGsaProtocolSupport.MAX_PLIST_NODES);
+        } catch (IOException invalidPlist) {
+            throw new IOException("GSA response plist invalid ("
+                    + AppleGsaHttpClient.describeResponseForDiagnostics(resp) + ")", invalidPlist);
         } finally {
             BridgeCodecSupport.wipe(body);
         }
