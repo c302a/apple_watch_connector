@@ -65,6 +65,7 @@ internal class AppNavigationAdapter(
         const val CHANNEL = "dev.applewatchandroid.companion/navigation"
         const val EXTRA_OPEN_TAB = AppNavigationRequest.EXTRA_OPEN_TAB
         const val TAB_HEALTH = AppNavigationRequest.TAB_HEALTH
+        const val TAB_WATCH = AppNavigationRequest.TAB_WATCH
     }
 }
 
@@ -72,6 +73,7 @@ internal class AppNavigationAdapter(
 internal object AppNavigationRequest {
     const val EXTRA_OPEN_TAB = "dev.applewatchandroid.companion.extra.OPEN_TAB"
     const val TAB_HEALTH = "health"
+    const val TAB_WATCH = "myWatch"
     const val FLAG_LAUNCHED_FROM_HISTORY = Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
 
     fun extractRequestedTab(flags: Int, readExtra: () -> String?): String? {
@@ -92,5 +94,5 @@ internal object AppNavigationRequest {
     }
 
     fun tabFor(raw: String?): String? =
-        raw?.takeIf { it == TAB_HEALTH }
+        raw?.takeIf { it == TAB_HEALTH || it == TAB_WATCH }
 }

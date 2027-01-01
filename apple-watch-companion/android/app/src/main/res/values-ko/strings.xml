@@ -13,4 +13,13 @@
     <string name="activity_widget_status_separator">" · "</string>
     <string name="activity_widget_empty_title">아직 활동 데이터 없음</string>
     <string name="activity_widget_empty_body">앱을 열어 시계를 동기화하세요</string>
+    <string name="battery_widget_title">시계 배터리</string>
+    <string name="battery_widget_compact_title">시계 배터리 (컴팩트)</string>
+    <string name="battery_widget_description">Apple Watch 배터리 잔량</string>
+    <string name="battery_widget_label">배터리</string>
+    <string name="battery_widget_charging">충전 중</string>
+    <string name="battery_widget_stale">마지막 확인값</string>
+    <string name="battery_widget_status_separator">" · "</string>
+    <string name="battery_widget_empty_title">아직 배터리 데이터 없음</string>
+    <string name="battery_widget_empty_body">앱을 열어 시계를 연결하세요</string>
 </resources>

@@ -3,15 +3,17 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Bridges validated Android launch intents (such as an Activity Rings widget
-/// tap) into tab requests handled by the main navigation shell.
+/// Bridges validated Android launch intents (such as an Activity Rings or
+/// Watch Battery widget tap) into tab requests handled by the main navigation
+/// shell.
 final class AppLaunchNavigation {
   AppLaunchNavigation._();
 
   static const String channelName =
       'dev.applewatchandroid.companion/navigation';
   static const String healthTab = 'health';
-  static const Set<String> allowedTabs = {healthTab};
+  static const String myWatchTab = 'myWatch';
+  static const Set<String> allowedTabs = {healthTab, myWatchTab};
   static const MethodChannel _channel = MethodChannel(channelName);
 
   static final StreamController<String> _requests =

@@ -156,7 +156,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final pendingTab = _pendingRequestedTab;
     if (pendingTab != null && caps.known) {
       _pendingRequestedTab = null;
-      if (pendingTab == AppLaunchNavigation.healthTab && caps.health) {
+      final opensHealth =
+          pendingTab == AppLaunchNavigation.healthTab && caps.health;
+      final opensMyWatch = pendingTab == AppLaunchNavigation.myWatchTab;
+      if (opensHealth || opensMyWatch) {
         if (_activeTabKey != pendingTab) {
           _activeTabKey = pendingTab;
           _builtTabs.add(pendingTab);

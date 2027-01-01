@@ -21,6 +21,7 @@ import '../controllers/face_library_controller.dart';
 import '../controllers/native_face_controller.dart';
 import '../controllers/native_face_autosave_controller.dart';
 import '../services/activity_widget_service.dart';
+import '../services/watch_battery_widget_service.dart';
 import '../services/bridge_observation.dart';
 import '../services/companion_platform.dart';
 import '../services/settings_storage.dart';
@@ -81,6 +82,8 @@ class WatchProvider extends _WatchProviderBase
   String? _cachedHealthPairId;
   HealthDashboard? _cachedHealthDashboard;
   String? _lastSavedHealthDashboardJson;
+  String? _batteryWidgetPairId;
+  ({int level, bool? charging, int observedAtMs})? _lastBatteryWidgetPush;
   List<WeatherCity> _weatherCities = const [];
 
   static const int desktopFastPathMaxBytes = 4 * 1024 * 1024;
@@ -146,6 +149,7 @@ class WatchProvider extends _WatchProviderBase
     }
     _syncCachedFaceCollection();
     _syncCachedHealthDashboard();
+    _syncBatteryWidget();
     if (_cachedHealthDashboard != null &&
         _observations.healthDashboard == null) {
       unawaited(
@@ -241,10 +245,53 @@ class WatchProvider extends _WatchProviderBase
     }
   }
 
+  /// Pushes the latest observed Watch battery reading to the home-screen
+  /// battery widget, deduplicating identical readings and clearing the stored
+  /// snapshot when the paired watch changes. Telemetry is never cached, so a
+  /// missing reading simply leaves the widget on its last stored value.
+  void _syncBatteryWidget() {
+    final device = _observations.device;
+    final currentPair = device.id;
+    if (currentPair.isNotEmpty &&
+        _batteryWidgetPairId != null &&
+        currentPair != _batteryWidgetPairId) {
+      _batteryWidgetPairId = null;
+      _lastBatteryWidgetPush = null;
+      unawaited(WatchBatteryWidgetService.clear());
+    }
+    // Bridge telemetry only exists while connected, but disconnectLocally()
+    // preserves the last reading while flipping the connection flag; only
+    // live (connected) readings may refresh the widget.
+    if (!device.isConnected) return;
+    final telemetry = device.telemetry;
+    final payload = WatchBatteryWidgetService.payloadFromTelemetry(telemetry);
+    if (payload == null) return;
+    if (currentPair.isNotEmpty) _batteryWidgetPairId = currentPair;
+    final level = payload['batteryLevel']! as int;
+    final charging = payload['isCharging'] as bool?;
+    final observedAtMs = payload['observedAtMs']! as int;
+    final last = _lastBatteryWidgetPush;
+    if (last != null &&
+        last.level == level &&
+        last.charging == charging &&
+        last.observedAtMs == observedAtMs) {
+      return;
+    }
+    _lastBatteryWidgetPush = (
+      level: level,
+      charging: charging,
+      observedAtMs: observedAtMs,
+    );
+    unawaited(
+      WatchBatteryWidgetService.update(telemetry, allowOlder: true),
+    );
+  }
+
   void _changed() {
     if (_disposed) return;
     _syncCachedFaceCollection();
     _syncCachedHealthDashboard();
+    _syncBatteryWidget();
     _syncNotificationCatalog();
     _syncWatchAppsState();
     _syncWatchStorageState();
@@ -455,9 +502,12 @@ class WatchProvider extends _WatchProviderBase
     _clearAppleAccountWatchCaches();
     _clearWatchWalletCache();
     _watchReadinessCache.downgradeToOffline();
+    _batteryWidgetPairId = null;
+    _lastBatteryWidgetPush = null;
     await _storage.clearCachedFaceCollection();
     await _storage.clearCachedHealthDashboard();
     unawaited(ActivityWidgetService.clear());
+    unawaited(WatchBatteryWidgetService.clear());
     _observations.disconnectLocally();
     await _storage.saveDevice(_device);
     if (!_disposed) _changed();
@@ -486,9 +536,12 @@ class WatchProvider extends _WatchProviderBase
         _clearAllAppleAccountCaches();
         _clearWatchWalletCache();
         _watchReadinessCache.downgradeToOffline();
+        _batteryWidgetPairId = null;
+        _lastBatteryWidgetPush = null;
         await _storage.clearCachedFaceCollection();
         await _storage.clearCachedHealthDashboard();
         unawaited(ActivityWidgetService.clear());
+        unawaited(WatchBatteryWidgetService.clear());
         _observations.disconnectLocally();
       }
       await _storage.saveDevice(_device);

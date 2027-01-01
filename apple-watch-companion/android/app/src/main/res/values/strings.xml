@@ -15,4 +15,13 @@
     <string name="activity_widget_empty_title">No activity yet</string>
     <string name="activity_widget_empty_body">Open the app to sync your Watch</string>
     <string name="activity_widget_value_missing" translatable="false">—</string>
+    <string name="battery_widget_title">Watch Battery</string>
+    <string name="battery_widget_compact_title">Watch Battery (Compact)</string>
+    <string name="battery_widget_description">Apple Watch battery level</string>
+    <string name="battery_widget_label">Battery</string>
+    <string name="battery_widget_charging">Charging</string>
+    <string name="battery_widget_stale">Last known</string>
+    <string name="battery_widget_status_separator">" · "</string>
+    <string name="battery_widget_empty_title">No battery data</string>
+    <string name="battery_widget_empty_body">Open the app to connect your Watch</string>
 </resources>

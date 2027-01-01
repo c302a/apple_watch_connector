@@ -30,15 +30,20 @@ internal object ActivityRingsWidgetExecutor {
 internal enum class LayoutBucket(val ringSizeDp: Int) {
     COMPACT(ActivityRingsWidgetRenderer.COMPACT_SIZE_DP),
     MEDIUM(ActivityRingsWidgetRenderer.MEDIUM_SIZE_DP),
-    STANDARD(ActivityRingsWidgetRenderer.STANDARD_SIZE_DP);
+    STANDARD(ActivityRingsWidgetRenderer.STANDARD_SIZE_DP),
+    SQUARE(WatchBatteryWidgetRenderer.SQUARE_SIZE_DP);
 
     companion object {
         private const val COMPACT_MAX_WIDTH_DP = 259
         private const val COMPACT_MAX_HEIGHT_DP = 109
         private const val STANDARD_MIN_WIDTH_DP = 320
         private const val STANDARD_MIN_HEIGHT_DP = 136
+        private const val SQUARE_MAX_WIDTH_DP = 249
+        private const val SQUARE_MAX_HEIGHT_DP = 249
 
         fun select(minWidthDp: Int, minHeightDp: Int): LayoutBucket = when {
+            (minWidthDp in 1..SQUARE_MAX_WIDTH_DP) &&
+                (minHeightDp in 1..SQUARE_MAX_HEIGHT_DP) -> SQUARE
             (minWidthDp in 1..COMPACT_MAX_WIDTH_DP) ||
                 (minHeightDp in 1..COMPACT_MAX_HEIGHT_DP) -> COMPACT
             (minWidthDp == 0 || minWidthDp >= STANDARD_MIN_WIDTH_DP) &&
@@ -110,25 +115,11 @@ class ActivityRingsWidgetProvider : AppWidgetProvider() {
             // Bridge refresh is cooldown-skipped or coalesced).
             renderWidgetsLocked(appContext, manager, validIds)
 
-            ActivityRingsBridgeRefresher.refresh(appContext) { rawJson ->
+            ActivityRingsBridgeRefresher.refresh(appContext) { result ->
                 try {
                     ActivityRingsWidgetExecutor.execute {
                         try {
-                            val refreshed = rawJson?.let(ActivityRingsSnapshotCodec::fromHealthDashboardJson)
-                            if (refreshed != null && refreshed.hasRingValues) {
-                                val nowMs = System.currentTimeMillis()
-                                val todayIso = ActivityRingsWidgetPolicy.todayIso(nowMs)
-                                val outcome = ActivityRingsWidgetStore.update(
-                                    context = appContext,
-                                    incoming = refreshed,
-                                    allowOlder = false,
-                                    todayIso = todayIso,
-                                    nowMs = nowMs,
-                                )
-                                if (outcome.changed || outcome.dayRolloverRedrawNeeded) {
-                                    renderRegisteredLocked(appContext)
-                                }
-                            }
+                            WidgetBridgeRefreshSink.apply(appContext, result)
                         } finally {
                             finishOnce()
                         }
@@ -285,6 +276,8 @@ class ActivityRingsWidgetProvider : AppWidgetProvider() {
                 LayoutBucket.COMPACT -> R.layout.activity_rings_widget_compact
                 LayoutBucket.MEDIUM -> R.layout.activity_rings_widget_medium
                 LayoutBucket.STANDARD -> R.layout.activity_rings_widget_standard
+                // No square rings layout; a resized 4×2 falls back to compact.
+                LayoutBucket.SQUARE -> R.layout.activity_rings_widget_compact
             }
             val views = RemoteViews(context.packageName, layout)
             views.setImageViewBitmap(R.id.widget_rings, bitmap)

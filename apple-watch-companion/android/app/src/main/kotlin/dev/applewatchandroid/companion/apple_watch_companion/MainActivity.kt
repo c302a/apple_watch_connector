@@ -10,6 +10,7 @@ class MainActivity : FlutterActivity() {
     private var studioVideo: CustomFaceVideoAdapter? = null
     private var nativeText: NativeTextAdapter? = null
     private var activityWidget: ActivityRingsWidgetAdapter? = null
+    private var batteryWidget: WatchBatteryWidgetAdapter? = null
     private var navigation: AppNavigationAdapter? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -20,6 +21,8 @@ class MainActivity : FlutterActivity() {
         nativeText = NativeTextAdapter(flutterEngine)
         activityWidget?.close()
         activityWidget = ActivityRingsWidgetAdapter(this, flutterEngine)
+        batteryWidget?.close()
+        batteryWidget = WatchBatteryWidgetAdapter(this, flutterEngine)
         navigation?.close()
         navigation = AppNavigationAdapter(intent, flutterEngine)
         bridge?.close()
@@ -41,6 +44,8 @@ class MainActivity : FlutterActivity() {
         nativeText = null
         activityWidget?.close()
         activityWidget = null
+        batteryWidget?.close()
+        batteryWidget = null
         navigation?.close()
         navigation = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -68,6 +73,8 @@ class MainActivity : FlutterActivity() {
         nativeText = null
         activityWidget?.close()
         activityWidget = null
+        batteryWidget?.close()
+        batteryWidget = null
         navigation?.close()
         navigation = null
         studioVideo?.close()

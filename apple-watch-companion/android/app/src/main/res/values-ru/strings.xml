@@ -13,4 +13,13 @@
     <string name="activity_widget_status_separator">" · "</string>
     <string name="activity_widget_empty_title">Пока нет активности</string>
     <string name="activity_widget_empty_body">Откройте приложение для синхронизации часов</string>
+    <string name="battery_widget_title">Батарея часов</string>
+    <string name="battery_widget_compact_title">Батарея часов (компактная)</string>
+    <string name="battery_widget_description">Уровень заряда Apple Watch</string>
+    <string name="battery_widget_label">Батарея</string>
+    <string name="battery_widget_charging">Зарядка</string>
+    <string name="battery_widget_stale">Последние данные</string>
+    <string name="battery_widget_status_separator">" · "</string>
+    <string name="battery_widget_empty_title">Пока нет данных о батарее</string>
+    <string name="battery_widget_empty_body">Откройте приложение и подключите часы</string>
 </resources>

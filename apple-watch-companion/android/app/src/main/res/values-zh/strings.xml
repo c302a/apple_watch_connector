@@ -13,4 +13,13 @@
     <string name="activity_widget_status_separator">" · "</string>
     <string name="activity_widget_empty_title">暂无活动数据</string>
     <string name="activity_widget_empty_body">打开应用以同步手表</string>
+    <string name="battery_widget_title">手表电池</string>
+    <string name="battery_widget_compact_title">手表电池（紧凑）</string>
+    <string name="battery_widget_description">Apple Watch 电池电量</string>
+    <string name="battery_widget_label">电池</string>
+    <string name="battery_widget_charging">充电中</string>
+    <string name="battery_widget_stale">上次读取</string>
+    <string name="battery_widget_status_separator">" · "</string>
+    <string name="battery_widget_empty_title">暂无电池数据</string>
+    <string name="battery_widget_empty_body">打开应用以连接手表</string>
 </resources>

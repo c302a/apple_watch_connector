@@ -7,13 +7,18 @@ import org.junit.Test
 
 class AppNavigationTest {
     @Test
-    fun extractRequestedTabAcceptsOnlyAllowlistedHealthTab() {
+    fun extractRequestedTabAcceptsOnlyAllowlistedHealthAndMyWatchTabs() {
         assertEquals(
             "health",
             AppNavigationRequest.extractRequestedTab(flags = 0) { "health" },
         )
+        assertEquals(
+            "myWatch",
+            AppNavigationRequest.extractRequestedTab(flags = 0) { "myWatch" },
+        )
         assertNull(AppNavigationRequest.extractRequestedTab(flags = 0) { "discover" })
         assertNull(AppNavigationRequest.extractRequestedTab(flags = 0) { "Health" })
+        assertNull(AppNavigationRequest.extractRequestedTab(flags = 0) { "mywatch" })
         assertNull(AppNavigationRequest.extractRequestedTab(flags = 0) { "../health" })
         assertNull(AppNavigationRequest.extractRequestedTab(flags = 0) { null })
     }

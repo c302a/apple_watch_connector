@@ -31,6 +31,16 @@ internal data class BridgeStateReply(
     val connected: Boolean,
     val healthPresent: Boolean,
     val healthDashboardJson: String?,
+    val batteryLevel: Int? = null,
+    val isCharging: Boolean? = null,
+    val chargingObserved: Boolean = false,
+    val batteryObservedAt: Long = 0L,
+)
+
+/** Both widget domains extractable from a single trusted `GET_STATE` reply. */
+internal data class BridgeRefreshResult(
+    val healthJson: String?,
+    val battery: WatchBatteryReading?,
 )
 
 internal interface BridgeStateTransport {
@@ -53,10 +63,10 @@ internal class BridgeRefresherCore(
 ) {
     private val lock = Any()
     private var inFlight = false
-    private val waiters = mutableListOf<(String?) -> Unit>()
+    private val waiters = mutableListOf<(BridgeRefreshResult) -> Unit>()
     private var lastRefreshElapsedMs: Long = Long.MIN_VALUE
 
-    fun refresh(context: Context?, onComplete: (String?) -> Unit) {
+    fun refresh(context: Context?, onComplete: (BridgeRefreshResult) -> Unit) {
         val request: BridgeStateRequest? = synchronized(lock) {
             if (inFlight) {
                 waiters.add(onComplete)
@@ -78,14 +88,18 @@ internal class BridgeRefresherCore(
             }
         }
         if (request == null) {
-            onComplete(null)
+            onComplete(BridgeRefreshResult(healthJson = null, battery = null))
             return
         }
 
         val dispatched = AtomicBoolean(false)
-        val finishAll: (String?) -> Unit = { rawJson ->
+        val finishAll: (BridgeStateReply?) -> Unit = { reply ->
             if (dispatched.compareAndSet(false, true)) {
-                val pendingWaiters: List<(String?) -> Unit>
+                val result = BridgeRefreshResult(
+                    healthJson = extractHealthDashboardJson(reply, request.requestId),
+                    battery = extractBatteryReading(reply, request.requestId),
+                )
+                val pendingWaiters: List<(BridgeRefreshResult) -> Unit>
                 synchronized(lock) {
                     inFlight = false
                     lastRefreshElapsedMs = elapsedRealtimeMs()
@@ -94,7 +108,7 @@ internal class BridgeRefresherCore(
                 }
                 for (waiter in pendingWaiters) {
                     try {
-                        waiter(rawJson)
+                        waiter(result)
                     } catch (_: Throwable) {
                         // Never allow one waiter failure to starve remaining waiters.
                     }
@@ -103,10 +117,7 @@ internal class BridgeRefresherCore(
         }
 
         try {
-            transport.requestState(context, request) { reply ->
-                val json = extractHealthDashboardJson(reply, request.requestId)
-                finishAll(json)
-            }
+            transport.requestState(context, request, onReply = finishAll)
         } catch (_: Throwable) {
             finishAll(null)
         }
@@ -120,16 +131,21 @@ internal class BridgeRefresherCore(
         internal const val COOLDOWN_MS = 2_000L
         internal const val TIMEOUT_MS = 3_500L
 
+        /** Shared fail-closed trust check for both domain extractors. */
+        private fun isTrustedReply(reply: BridgeStateReply?, expectedRequestId: String): Boolean =
+            reply != null &&
+                reply.what == MSG_RESPONSE &&
+                reply.version == IPC_VERSION &&
+                reply.requestId == expectedRequestId &&
+                reply.status == STATUS_OBSERVED &&
+                reply.connected
+
         internal fun extractHealthDashboardJson(
             reply: BridgeStateReply?,
             expectedRequestId: String,
         ): String? {
-            if (reply == null) return null
-            if (reply.what != MSG_RESPONSE) return null
-            if (reply.version != IPC_VERSION) return null
-            if (reply.requestId != expectedRequestId) return null
-            if (reply.status != STATUS_OBSERVED) return null
-            if (!reply.connected || !reply.healthPresent) return null
+            if (reply == null || !isTrustedReply(reply, expectedRequestId)) return null
+            if (!reply.healthPresent) return null
             val raw = reply.healthDashboardJson ?: return null
             if (raw.isBlank() ||
                 raw.length > ActivityRingsSnapshotCodec.MAX_JSON_BYTES ||
@@ -138,6 +154,21 @@ internal class BridgeRefresherCore(
                 return null
             }
             return raw
+        }
+
+        internal fun extractBatteryReading(
+            reply: BridgeStateReply?,
+            expectedRequestId: String,
+        ): WatchBatteryReading? {
+            if (reply == null || !isTrustedReply(reply, expectedRequestId)) return null
+            val level = reply.batteryLevel ?: return null
+            if (level !in 0..WatchBatterySnapshotCodec.MAX_BATTERY_LEVEL) return null
+            val charging = if (reply.chargingObserved) reply.isCharging else null
+            return WatchBatteryReading(
+                batteryLevel = level,
+                isCharging = charging,
+                observedAtMs = reply.batteryObservedAt,
+            )
         }
     }
 }
@@ -213,6 +244,18 @@ internal object ActivityRingsBridgeRefresher {
                             connected = data.getBoolean("connected", false),
                             healthPresent = data.getBoolean("healthPresent", false),
                             healthDashboardJson = data.getString("healthDashboardJson"),
+                            batteryLevel = if (data.containsKey("batteryLevel")) {
+                                data.getInt("batteryLevel")
+                            } else {
+                                null
+                            },
+                            isCharging = if (data.containsKey("isCharging")) {
+                                data.getBoolean("isCharging")
+                            } else {
+                                null
+                            },
+                            chargingObserved = data.getBoolean("chargingObserved", false),
+                            batteryObservedAt = data.getLong("batteryObservedAt", 0L),
                         ),
                     )
                 }
@@ -290,7 +333,50 @@ internal object ActivityRingsBridgeRefresher {
         elapsedRealtimeMs = { SystemClock.elapsedRealtime() },
     )
 
-    fun refresh(context: Context, onComplete: (String?) -> Unit) {
+    fun refresh(context: Context, onComplete: (BridgeRefreshResult) -> Unit) {
         core.refresh(context.applicationContext, onComplete)
+    }
+}
+
+/**
+ * Applies one trusted refresh result to both widget stores and redraws only
+ * the widgets whose snapshot actually changed. Shared by both providers'
+ * onUpdate callbacks so a single `GET_STATE` round trip keeps both widgets
+ * current regardless of which provider wins the cooldown.
+ */
+internal object WidgetBridgeRefreshSink {
+    fun apply(context: Context, result: BridgeRefreshResult) {
+        applyActivityRings(context, result.healthJson)
+        applyBattery(context, result.battery)
+    }
+
+    private fun applyActivityRings(context: Context, rawJson: String?) {
+        val refreshed = rawJson?.let(ActivityRingsSnapshotCodec::fromHealthDashboardJson)
+        if (refreshed == null || !refreshed.hasRingValues) return
+        val nowMs = System.currentTimeMillis()
+        val todayIso = ActivityRingsWidgetPolicy.todayIso(nowMs)
+        val outcome = ActivityRingsWidgetStore.update(
+            context = context,
+            incoming = refreshed,
+            allowOlder = false,
+            todayIso = todayIso,
+            nowMs = nowMs,
+        )
+        if (outcome.changed || outcome.dayRolloverRedrawNeeded) {
+            ActivityRingsWidgetProvider.updateAll(context)
+        }
+    }
+
+    private fun applyBattery(context: Context, reading: WatchBatteryReading?) {
+        if (reading == null) return
+        val outcome = WatchBatteryWidgetStore.update(
+            context = context,
+            incoming = reading.toSnapshot(),
+            allowOlder = false,
+            nowMs = System.currentTimeMillis(),
+        )
+        if (outcome.changed) {
+            WatchBatteryWidgetProvider.updateAll(context)
+        }
     }
 }

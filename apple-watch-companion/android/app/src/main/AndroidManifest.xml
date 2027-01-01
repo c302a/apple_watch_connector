@@ -25,6 +25,39 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/activity_rings_widget_info" />
         </receiver>
+        <receiver
+            android:name=".WatchBatteryWidgetProvider"
+            android:exported="true"
+            android:label="@string/battery_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/watch_battery_widget_info" />
+        </receiver>
+        <!-- Compact 2×2 picker entry: own ComponentName (subclass of the
+             provider above) so both manifest entries merge, while sharing the
+             same store, executor, and refresh pipeline. -->
+        <receiver
+            android:name=".WatchBatteryCompactWidgetProvider"
+            android:exported="true"
+            android:label="@string/battery_widget_compact_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/watch_battery_widget_2x2_info" />
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true"

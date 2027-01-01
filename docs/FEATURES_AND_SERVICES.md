@@ -232,6 +232,22 @@ The persisted snapshot stores only `dateIso`, active energy/goal, exercise minut
 
 Tapping the widget sends an allowlisted one-shot `health` tab launch request through [AppNavigationAdapter.kt](../apple-watch-companion/android/app/src/main/kotlin/dev/applewatchandroid/companion/apple_watch_companion/AppNavigationAdapter.kt) and [app_launch_navigation.dart](../apple-watch-companion/lib/services/app_launch_navigation.dart) (rejecting `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`). Cold starts wait for known feature capabilities before selecting Health; warm taps switch to Health or pop nested Health routes back to root.
 
+### Android Watch Battery home-screen widget
+A second resizable `AppWidgetProvider` ([WatchBatteryWidgetProvider](../apple-watch-companion/android/app/src/main/kotlin/dev/applewatchandroid/companion/apple_watch_companion/WatchBatteryWidgetProvider.kt)) renders the connected Apple Watch's battery percentage as a Canvas gauge arc with a centered percentage label, a charging indicator, and a "last known" stale hint. It ships two picker entries — a 4×2 landscape widget and a 2×2 compact square — registered as two `<receiver>` manifest entries: the compact entry ([WatchBatteryCompactWidgetProvider](../apple-watch-companion/android/app/src/main/kotlin/dev/applewatchandroid/companion/apple_watch_companion/WatchBatteryWidgetProvider.kt)) subclasses the 4×2 provider for its own `ComponentName` while sharing the same app-private store, executor, and refresh pipeline; a `SQUARE` `LayoutBucket` (width and height ≤ 249 dp) selects the vertical square layout with its own compact gauge.
+
+```text
+Bridge telemetry update → WatchProvider → WatchBatteryWidgetService (MethodChannel)
+  → WatchBatteryWidgetAdapter (background task queue)
+  → WatchBatteryWidgetStore (app-private reading only)
+  → WatchBatteryWidgetExecutor → RemoteViews + Canvas gauge bitmap
+
+launcher update (≥ 30 min) → WatchBatteryWidgetProvider
+  → ActivityRingsBridgeRefresher (signature-checked one-shot GET_STATE, 3.5 s timeout, 2 s cooldown)
+  → WidgetBridgeRefreshSink → both widget stores → redraw changed widgets
+```
+
+The persisted snapshot stores only `batteryLevel` (0–100), the `chargingObserved`-gated charging flag, and the Bridge about-observation stamp, validated fail-closed by [WatchBatterySnapshot.kt](../apple-watch-companion/android/app/src/main/kotlin/dev/applewatchandroid/companion/apple_watch_companion/WatchBatterySnapshot.kt) without pairing IDs, serial numbers, or telemetry history. A single `GET_STATE` round trip feeds both widget domains through [ActivityRingsBridgeRefresher.kt](../apple-watch-companion/android/app/src/main/kotlin/dev/applewatchandroid/companion/apple_watch_companion/ActivityRingsBridgeRefresher.kt), so whichever provider wins the cooldown still refreshes both. The snapshot clears on unpair, paired-watch switch, or removal of the last widget; readings older than 24 hours render with a "last known" hint. Tapping the widget sends an allowlisted one-shot `myWatch` tab launch request through the same [AppNavigationAdapter.kt](../apple-watch-companion/android/app/src/main/kotlin/dev/applewatchandroid/companion/apple_watch_companion/AppNavigationAdapter.kt) navigation path. No new Android permissions are added.
+
 ---
 
 ## Watch Software Updates (OTA)

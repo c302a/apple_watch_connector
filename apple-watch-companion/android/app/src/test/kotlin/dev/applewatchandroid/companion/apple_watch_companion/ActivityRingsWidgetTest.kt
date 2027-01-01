@@ -460,25 +460,29 @@ class ActivityRingsWidgetTest {
             elapsedRealtimeMs = { nowMs },
         )
 
-        var received: String? = null
+        var received: BridgeRefreshResult? = null
         refresher.refresh(null) { received = it }
         assertEquals(1, sentRequests.size)
         assertEquals(BridgeRefresherCore.MSG_GET_STATE, sentRequests[0].what)
         assertEquals(1, sentRequests[0].version)
         assertEquals(BridgeRefresherCore.TIMEOUT_MS, sentRequests[0].timeoutMs)
         assertEquals(UUID.fromString(sentRequests[0].requestId).toString(), sentRequests[0].requestId)
-        assertEquals("""{"generatedAtMs":500,"activity":{"standHours":10}}""", received)
+        assertEquals(
+            """{"generatedAtMs":500,"activity":{"standHours":10}}""",
+            received?.healthJson,
+        )
 
         // Cooldown active at +1999 ms -> skipped without invoking transport, callback still fired!
         nowMs = 1_999L
         var cooldownInvoked = false
-        var cooldownResult: String? = "sentinel"
+        var cooldownResult: BridgeRefreshResult? = BridgeRefreshResult("sentinel", null)
         refresher.refresh(null) {
             cooldownInvoked = true
             cooldownResult = it
         }
         assertTrue(cooldownInvoked)
-        assertNull(cooldownResult)
+        assertNull(cooldownResult?.healthJson)
+        assertNull(cooldownResult?.battery)
         assertEquals(1, sentRequests.size)
 
         // At +2000 ms cooldown expired -> executes again, rejects bad replies fail-closed.
@@ -495,9 +499,10 @@ class ActivityRingsWidgetTest {
         for (builder in badReplies) {
             nowMs += BridgeRefresherCore.COOLDOWN_MS
             nextReplyBuilder = builder
-            var out: String? = "sentinel"
+            var out: BridgeRefreshResult? = BridgeRefreshResult("sentinel", null)
             refresher.refresh(null) { out = it }
-            assertNull(out)
+            assertNull(out?.healthJson)
+            assertNull(out?.battery)
         }
         assertEquals(1 + badReplies.size, sentRequests.size)
     }
@@ -525,9 +530,9 @@ class ActivityRingsWidgetTest {
         )
 
         val results = mutableListOf<String?>()
-        refresher.refresh(null) { results.add("w1:$it") }
+        refresher.refresh(null) { results.add("w1:${it.healthJson}") }
         refresher.refresh(null) { throw IllegalStateException("boom") }
-        refresher.refresh(null) { results.add("w3:$it") }
+        refresher.refresh(null) { results.add("w3:${it.healthJson}") }
         assertEquals(1, transportCalls)
         assertTrue(results.isEmpty())
 
@@ -564,9 +569,10 @@ class ActivityRingsWidgetTest {
             },
             elapsedRealtimeMs = { nowMs },
         )
-        var errorOut: String? = "sentinel"
+        var errorOut: BridgeRefreshResult? = BridgeRefreshResult("sentinel", null)
         throwingRefresher.refresh(null) { errorOut = it }
-        assertNull(errorOut)
+        assertNull(errorOut?.healthJson)
+        assertNull(errorOut?.battery)
     }
 
     // -------------------------------------------------------------------------
